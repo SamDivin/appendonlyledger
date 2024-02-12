@@ -13,3 +13,19 @@ Real **Next.js 16.4.6** App Router frontend and **NestJS 11.2.12** API; PostgreS
 - Ordered account locks plus PostgreSQL **SERIALIZABLE** isolation with bounded 40001/40P01 retries prevent simultaneous-withdrawal write skew. API tests race independent bookkeepers and verify one success, one invariant rejection and no negative balance.
 
 ## Run
+
+Node 22.13+ recommended (required for IkiminaCore's Expo tools). Python is not needed for this quarter's domain code.
+
+```sh
+npm ci
+npm run build
+npm start
+# http://localhost:4026/apps/appendonlyledger/
+```
+
+The server binds `0.0.0.0` on PORT or `4026` and uses same-origin relative browser APIs. Without DATABASE_URL it starts an in-memory PGlite demo. DATABASE_PATH may point to a writable portable data directory. The shared Workbench holds only **two** heavy DB demos; LRU eviction resets in-memory records/sessions. Do not mistake that for durable hosting.
+
+```sh
+DATABASE_URL=postgresql://app:password@localhost:5432/appendonlyledger npm start
+# Use a dedicated database; schema bootstrapping is performed at startup.
+```
