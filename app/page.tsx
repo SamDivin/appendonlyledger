@@ -234,3 +234,121 @@ export default function Page() {
                       >
                         <span className="journal-symbol">
                           {j.reversed_of ? "↶" : "↗"}
+                        </span>
+                        <span>
+                          <b>{j.memo}</b>
+                          <small>
+                            {j.actor_id} ·{" "}
+                            {new Date(j.created_at).toLocaleString("en-GB")}
+                          </small>
+                        </span>
+                        <span className="pill">
+                          {j.reversed_of ? "REVERSAL" : "POSTED"}
+                        </span>
+                      </button>
+                    ))}
+                  </section>
+                  {journal && (
+                    <section className="card paper-ledger">
+                      <div className="row">
+                        <span className="eyebrow">JOURNAL / {journal.id}</span>
+                        <span className="pill ok">BALANCED ✓</span>
+                      </div>
+                      <h2>{journal.memo}</h2>
+                      <p className="muted">
+                        {journal.reversed_of
+                          ? "Linked reversal of " + journal.reversed_of
+                          : "Original posting. Never overwritten."}
+                      </p>
+                      <div className="ledger-columns">
+                        <span>ACCOUNT</span>
+                        <span>DEBIT / +</span>
+                        <span>CREDIT / −</span>
+                      </div>
+                      {legs.map((l: any) => (
+                        <div className="ledger-columns leg" key={l.account_id}>
+                          <b>
+                            {data.accounts.find(
+                              (a: any) => a.id === l.account_id,
+                            )?.label ?? l.account_id}
+                          </b>
+                          <span>
+                            {BigInt(l.delta_rwf) > 0n
+                              ? money(l.delta_rwf)
+                              : "—"}
+                          </span>
+                          <span>
+                            {BigInt(l.delta_rwf) < 0n
+                              ? money(String(-BigInt(l.delta_rwf)))
+                              : "—"}
+                          </span>
+                        </div>
+                      ))}
+                      <div className="ledger-columns ledger-total">
+                        <span>EXACT NET / RWF</span>
+                        <span>→</span>
+                        <strong>{money(String(net))}</strong>
+                      </div>
+                      <p className="fine">
+                        Signed integer legs. Positive is debit; negative is
+                        credit. No floating-point arithmetic enters the journal.
+                      </p>
+                    </section>
+                  )}
+                </>
+              )}
+            </main>
+            <aside>
+              {bookkeeper ? (
+                <section className="card">
+                  <span className="eyebrow">THE POSTING DESK</span>
+                  <h2>
+                    Make the movement
+                    <br />
+                    mean something.
+                  </h2>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void s.action(async () => {
+                        const r = await command("journals", {
+                          kind,
+                          accountId,
+                          ...(kind === "TRANSFER"
+                            ? { toAccountId: destination }
+                            : {}),
+                          amountRwf: Number(amount),
+                          memo,
+                        });
+                        setSelected(r.id);
+                        setTab("Journal");
+                        s.setMessage(
+                          "Balanced journal posted. Both legs committed together.",
+                        );
+                      });
+                    }}
+                  >
+                    <label className="field">
+                      Movement
+                      <select
+                        value={kind}
+                        onChange={(e) => setKind(e.target.value)}
+                      >
+                        <option value="DEPOSIT">Member deposit</option>
+                        <option value="WITHDRAWAL">Member withdrawal</option>
+                        <option value="TRANSFER">
+                          Member-to-member transfer
+                        </option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      Member account
+                      <select
+                        value={accountId}
+                        onChange={(e) => setAccount(e.target.value)}
+                      >
+                        {members.map((a: any) => (
+                          <option value={a.id} key={a.id}>
+                            {a.label}
+                          </option>
+                        ))}
