@@ -352,3 +352,122 @@ export default function Page() {
                             {a.label}
                           </option>
                         ))}
+                      </select>
+                    </label>
+                    {kind === "TRANSFER" && (
+                      <label className="field">
+                        Destination
+                        <select
+                          value={destination}
+                          onChange={(e) => setDestination(e.target.value)}
+                        >
+                          {members.map((a: any) => (
+                            <option value={a.id} key={a.id}>
+                              {a.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label className="field">
+                      Amount · RWF
+                      <input
+                        type="number"
+                        min="1"
+                        max="1000000000"
+                        required
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      Journal purpose
+                      <textarea
+                        required
+                        minLength={3}
+                        maxLength={220}
+                        value={memo}
+                        onChange={(e) => setMemo(e.target.value)}
+                      />
+                    </label>
+                    <button className="cta" disabled={s.busy}>
+                      Post balanced journal <span className="circle">↗</span>
+                    </button>
+                  </form>
+                </section>
+              ) : (
+                <section className="card">
+                  <h2>
+                    Read everything.
+                    <br />
+                    Rewrite nothing.
+                  </h2>
+                  <p className="muted">
+                    Your auditor role can inspect balances, original journals
+                    and corrections, but cannot post movements.
+                  </p>
+                </section>
+              )}
+              {journal &&
+                bookkeeper &&
+                !journal.reversed_of &&
+                !data.journals.some(
+                  (j: any) => j.reversed_of === journal.id,
+                ) && (
+                  <section className="card warm space">
+                    <span className="eyebrow">
+                      A CORRECTION, NOT AN ERASURE
+                    </span>
+                    <h2>
+                      Keep the original.
+                      <br />
+                      Record the reason.
+                    </h2>
+                    <label className="field">
+                      Reversal reason
+                      <textarea
+                        minLength={5}
+                        maxLength={220}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      className="cta"
+                      disabled={s.busy || reason.trim().length < 5}
+                      onClick={() =>
+                        void s.action(async () => {
+                          const r = await command(
+                            "journals/" + journal.id + "/reverse",
+                            { reason },
+                          );
+                          setSelected(r.id);
+                          setTab("Journal");
+                          s.setMessage(
+                            "Linked reversing journal posted. Original history is unchanged.",
+                          );
+                        })
+                      }
+                    >
+                      Post linked reversal <span className="circle">↶</span>
+                    </button>
+                    <p className="fine">
+                      Exact opposite legs, linked permanently. A correction that
+                      would overdraw a member is rejected.
+                    </p>
+                  </section>
+                )}
+            </aside>
+          </div>
+          <footer className="footer">
+            <span>LEDGER / PERMANENT BY DESIGN</span>
+            <span>26 / 48 · NEXT + NEST + PL/PGSQL</span>
+            <span>DEMO COOPERATIVE · NOT A CORE BANKING PRODUCT</span>
+          </footer>
+        </>
+      ) : (
+        <div className="empty">Opening the permanent record…</div>
+      )}
+    </div>
+  );
+}
