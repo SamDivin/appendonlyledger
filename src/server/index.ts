@@ -4,3 +4,6 @@ const service = await createService();
 const host = express();
 host.get("/", (_req, res) => res.redirect("/apps/appendonlyledger/"));
 host.use("/apps/appendonlyledger", service.app);
+const server = host.listen(Number(process.env.PORT ?? 4026), "0.0.0.0", () =>
+  console.log("appendonlyledger listening"),
+);
