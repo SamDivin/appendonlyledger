@@ -7,3 +7,7 @@ host.use("/apps/appendonlyledger", service.app);
 const server = host.listen(Number(process.env.PORT ?? 4026), "0.0.0.0", () =>
   console.log("appendonlyledger listening"),
 );
+process.once("SIGTERM", () => {
+  server.close();
+  void service.dispose();
+});
