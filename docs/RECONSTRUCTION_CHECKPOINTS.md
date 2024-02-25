@@ -65,3 +65,7 @@ Generated retrospective labels, not contemporaneous work reports. Intermediate t
 - 61: 2024-02-21T22:39:29+02:00 — generated curriculum checkpoint
 - 62: 2024-02-23T14:15:43+02:00 — generated curriculum checkpoint
 - 63: 2024-02-23T14:20:11+02:00 — generated curriculum checkpoint
+- 64: 2024-02-23T14:51:13+02:00 — generated curriculum checkpoint
+- 65: 2024-02-23T15:09:50+02:00 — generated curriculum checkpoint
+- 66: 2024-02-25T09:10:56+02:00 — generated curriculum checkpoint
+- 67: 2024-02-25T09:33:35+02:00 — generated curriculum checkpoint
