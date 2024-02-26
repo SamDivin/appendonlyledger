@@ -109,3 +109,58 @@ export async function createService(injected?: Database) {
       roles: ["BOOKKEEPER"],
       handle: async ({ req, user }) => {
         const d = z
+          .object({
+            key: z.string().uuid(),
+            kind: z.enum(["DEPOSIT", "WITHDRAWAL", "TRANSFER"]),
+            accountId: z.string().max(60),
+            toAccountId: z.string().max(60).optional(),
+            amountRwf: Amount,
+            memo: z.string().trim().min(3).max(220),
+          })
+          .strict()
+          .parse(req.body);
+        return command(user, d.key, d, async (tx) => {
+          const a = (
+            await tx.query<any>(
+              "SELECT * FROM accounts WHERE id=$1 AND kind='MEMBER'",
+              [d.accountId],
+            )
+          ).rows[0];
+          if (!a) fail(400, "MEMBER_ACCOUNT_REQUIRED");
+          let destination = "cash";
+          if (d.kind === "TRANSFER") {
+            if (!d.toAccountId || d.toAccountId === d.accountId)
+              fail(400, "DISTINCT_DESTINATION_REQUIRED");
+            const b = (
+              await tx.query<any>(
+                "SELECT * FROM accounts WHERE id=$1 AND kind='MEMBER'",
+                [d.toAccountId],
+              )
+            ).rows[0];
+            if (!b) fail(400, "MEMBER_ACCOUNT_REQUIRED");
+            destination = b.id;
+          }
+          const amount = BigInt(d.amountRwf),
+            delta = d.kind === "DEPOSIT" ? -amount : amount;
+          const id = await postJournal(tx, {
+            groupId: "coop",
+            memo: d.memo,
+            actorId: user.id,
+            legs: [
+              { accountId: a.id, delta: String(delta) },
+              { accountId: destination, delta: String(-delta) },
+            ],
+          });
+          await audit(tx, user, "JOURNAL_POSTED", { id, kind: d.kind });
+          return { id, state: "POSTED", kind: d.kind };
+        });
+      },
+    },
+    {
+      method: "POST",
+      path: "journals/:id/reverse",
+      roles: ["BOOKKEEPER"],
+      handle: async ({ req, user }) => {
+        const d = z
+          .object({
+            key: z.string().uuid(),
