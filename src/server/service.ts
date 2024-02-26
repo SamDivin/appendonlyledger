@@ -164,3 +164,59 @@ export async function createService(injected?: Database) {
         const d = z
           .object({
             key: z.string().uuid(),
+            reason: z.string().trim().min(5).max(220),
+          })
+          .strict()
+          .parse(req.body);
+        return command(user, d.key, { ...d, id: req.params.id }, async (tx) => {
+          const source = (
+            await tx.query<any>(
+              "SELECT * FROM journals WHERE id=$1 FOR UPDATE",
+              [req.params.id],
+            )
+          ).rows[0];
+          if (!source) fail(404, "JOURNAL_NOT_FOUND");
+          if (source.reversed_of) fail(409, "REVERSAL_OF_REVERSAL_FORBIDDEN");
+          if (
+            (
+              await tx.query("SELECT id FROM journals WHERE reversed_of=$1", [
+                source.id,
+              ])
+            ).rows.length
+          )
+            fail(409, "ALREADY_REVERSED");
+          const legs = (
+            await tx.query<any>(
+              "SELECT account_id,delta_rwf::text FROM legs WHERE journal_id=$1 ORDER BY id",
+              [source.id],
+            )
+          ).rows;
+          const id = await postJournal(tx, {
+            groupId: "coop",
+            memo: d.reason,
+            actorId: user.id,
+            reversedOf: source.id,
+            legs: legs.map((l) => ({
+              accountId: l.account_id,
+              delta: String(-BigInt(l.delta_rwf)),
+            })),
+          });
+          await audit(tx, user, "JOURNAL_REVERSED", {
+            id,
+            source: source.id,
+            reason: d.reason,
+          });
+          return { id, state: "POSTED", reversedOf: source.id };
+        });
+      },
+    },
+  ];
+  const api = await runtime({
+    db,
+    root: ROOT,
+    slug: "appendonlyledger",
+    users: USERS,
+    routes,
+  });
+  return { ...api, db };
+}
