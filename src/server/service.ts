@@ -53,3 +53,59 @@ export async function createService(injected?: Database) {
           { accountId: "cash", delta: "100000" },
           { accountId: "aline", delta: "-100000" },
         ],
+      });
+  });
+  async function command(
+    u: Principal,
+    key: string,
+    d: any,
+    fn: (tx: Tx) => Promise<any>,
+  ) {
+    return db.transaction(async (tx) => {
+      await tx.query("SELECT id FROM demo_users WHERE id=$1 FOR UPDATE", [
+        u.id,
+      ]);
+      const digest = hash(canonical(d)),
+        old = (
+          await tx.query<any>(
+            "SELECT * FROM commands WHERE actor_id=$1 AND key=$2",
+            [u.id, key],
+          )
+        ).rows[0];
+      if (old) {
+        if (old.digest !== digest) fail(422, "IDEMPOTENCY_PAYLOAD_MISMATCH");
+        return old.response;
+      }
+      const response = await fn(tx);
+      await tx.query("INSERT INTO commands VALUES($1,$2,$3,$4)", [
+        u.id,
+        key,
+        digest,
+        JSON.stringify(response),
+      ]);
+      return response;
+    });
+  }
+  const routes: Route[] = [
+    {
+      method: "GET",
+      path: "workspace",
+      handle: async () => ({
+        accounts: await accounts(db, "coop"),
+        journals: await journals(db, "coop"),
+        policy: {
+          currency: "RWF",
+          balanced: true,
+          appendOnly: true,
+          isolation: process.env.DATABASE_URL
+            ? "SERIALIZABLE with bounded retry"
+            : "PGlite serialized transactions",
+        },
+      }),
+    },
+    {
+      method: "POST",
+      path: "journals",
+      roles: ["BOOKKEEPER"],
+      handle: async ({ req, user }) => {
+        const d = z
