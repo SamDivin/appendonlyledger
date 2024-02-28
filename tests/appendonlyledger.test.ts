@@ -49,3 +49,54 @@ it("derives balances entirely from balanced immutable legs, with no mutable bala
     "20000",
   );
   for (const j of w.journals)
+    expect(
+      j.legs.reduce((n: bigint, l: any) => n + BigInt(l.delta_rwf), 0n),
+    ).toBe(0n);
+  const columns = await s.db.query<any>(
+    "SELECT column_name FROM information_schema.columns WHERE table_name='accounts'",
+  );
+  expect(columns.rows.some((c) => c.column_name.includes("balance"))).toBe(
+    false,
+  );
+});
+it("database rejects unbalanced journals, unfinished drafts and late legs", async () => {
+  await expect(
+    s.db.transaction(async (tx) => {
+      await tx.query(
+        "INSERT INTO journals(id,group_id,memo,actor_id) VALUES('bad','coop','Unbalanced','sam')",
+      );
+      await tx.query(
+        "INSERT INTO legs VALUES('bad-leg','bad','cash','coop',100)",
+      );
+      await tx.query("UPDATE journals SET state='POSTED' WHERE id='bad'");
+    }),
+  ).rejects.toThrow(/UNBALANCED/);
+  await expect(
+    s.db.query(
+      "INSERT INTO journals(id,group_id,memo,actor_id) VALUES('draft','coop','Unfinished','sam')",
+    ),
+  ).rejects.toThrow(/DRAFT_CANNOT_COMMIT/);
+  await expect(
+    s.db.query("INSERT INTO legs VALUES('late',$1,'cash','coop',1)", [
+      depositId,
+    ]),
+  ).rejects.toThrow(/IMMUTABLE/);
+  expect(
+    (await s.db.query("SELECT * FROM journals WHERE id IN('bad','draft')"))
+      .rows,
+  ).toHaveLength(0);
+});
+it("blocks every posted mutation and truncate path through database triggers", async () => {
+  await expect(
+    s.db.query("UPDATE legs SET delta_rwf=1 WHERE journal_id=$1", [depositId]),
+  ).rejects.toThrow(/IMMUTABLE/);
+  await expect(
+    s.db.query("DELETE FROM legs WHERE journal_id=$1", [depositId]),
+  ).rejects.toThrow(/IMMUTABLE/);
+  await expect(
+    s.db.query("UPDATE journals SET memo='Tampered' WHERE id=$1", [depositId]),
+  ).rejects.toThrow(/IMMUTABLE/);
+  await expect(
+    s.db.query("DELETE FROM journals WHERE id=$1", [depositId]),
+  ).rejects.toThrow(/IMMUTABLE/);
+  await expect(s.db.exec("TRUNCATE journals,legs")).rejects.toThrow(
