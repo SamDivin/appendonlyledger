@@ -151,3 +151,54 @@ it("simultaneous withdrawals are serializable and cannot overdraw a member", asy
   expect(
     w.journals.filter(
       (j: any) =>
+        j.memo === "Recorded cooperative movement" &&
+        j.legs.some((l: any) => l.account_id === "aline"),
+    ),
+  ).toHaveLength(1);
+});
+it("rejects direct SQL overdrafts, cross-group legs and mismatched request keys", async () => {
+  await expect(
+    s.db.transaction((tx) =>
+      postJournal(tx, {
+        groupId: "coop",
+        memo: "Raw overdraft",
+        actorId: "sam",
+        legs: [
+          { accountId: "aline", delta: "999999" },
+          { accountId: "cash", delta: "-999999" },
+        ],
+      }),
+    ),
+  ).rejects.toThrow(/INSUFFICIENT_FUNDS/);
+  const d = body("TRANSFER", "aline", 5000),
+    p = { ...d, toAccountId: "diane" },
+    r = await Promise.all([post("journals", p), post("journals", p)]);
+  expect(r[0].body).toEqual(r[1].body);
+  expect((await post("journals", { ...p, amountRwf: 6000 })).status).toBe(422);
+  await expect(
+    s.db.transaction((tx) =>
+      postJournal(tx, {
+        groupId: "other",
+        memo: "Cross scope",
+        actorId: "sam",
+        legs: [
+          { accountId: "aline", delta: "1" },
+          { accountId: "cash", delta: "-1" },
+        ],
+      }),
+    ),
+  ).rejects.toThrow(/ACCOUNT_SCOPE/);
+});
+it("enforces auditor read-only, strict money, authentication and audit immutability", async () => {
+  expect((await post("journals", body(), "leo")).status).toBe(403);
+  expect((await post("journals", { ...body(), amountRwf: 0 })).status).toBe(
+    400,
+  );
+  expect((await post("journals", { ...body(), balance: 999999 })).status).toBe(
+    400,
+  );
+  expect((await request(app).get(base + "/workspace")).status).toBe(401);
+  await expect(s.db.query("DELETE FROM activity")).rejects.toThrow(
+    /AUDIT_IMMUTABLE/,
+  );
+});
