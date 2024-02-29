@@ -100,3 +100,54 @@ it("blocks every posted mutation and truncate path through database triggers", a
     s.db.query("DELETE FROM journals WHERE id=$1", [depositId]),
   ).rejects.toThrow(/IMMUTABLE/);
   await expect(s.db.exec("TRUNCATE journals,legs")).rejects.toThrow(
+    /TRUNCATE_FORBIDDEN/,
+  );
+});
+it("corrections use a uniquely linked exact reversal; original entries remain readable", async () => {
+  const r = await post("journals/" + depositId + "/reverse", {
+    key: key(),
+    reason: "Duplicate deposit correction",
+  });
+  expect(r.status).toBe(201);
+  const w = (await get()).body,
+    original = w.journals.find((j: any) => j.id === depositId),
+    reversal = w.journals.find((j: any) => j.id === r.body.id);
+  expect(reversal.reversed_of).toBe(depositId);
+  expect(original.memo).toBe("Recorded cooperative movement");
+  expect(w.accounts.find((a: any) => a.id === "bosco").balance_rwf).toBe("0");
+  expect(
+    (
+      await post("journals/" + depositId + "/reverse", {
+        key: key(),
+        reason: "Second invalid reversal",
+      })
+    ).status,
+  ).toBe(409);
+  await expect(
+    s.db.transaction((tx) =>
+      postJournal(tx, {
+        groupId: "coop",
+        memo: "Wrong reversal",
+        actorId: "sam",
+        reversedOf: "opening-aline",
+        legs: [
+          { accountId: "cash", delta: "-1" },
+          { accountId: "aline", delta: "1" },
+        ],
+      }),
+    ),
+  ).rejects.toThrow(/REVERSAL_MUST_EXACTLY/);
+});
+it("simultaneous withdrawals are serializable and cannot overdraw a member", async () => {
+  const responses = await Promise.all([
+    post("journals", body("WITHDRAWAL", "aline", 70000), "sam"),
+    post("journals", body("WITHDRAWAL", "aline", 70000), "ines"),
+  ]);
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+  const w = (await get()).body;
+  expect(w.accounts.find((a: any) => a.id === "aline").balance_rwf).toBe(
+    "30000",
+  );
+  expect(
+    w.journals.filter(
+      (j: any) =>
